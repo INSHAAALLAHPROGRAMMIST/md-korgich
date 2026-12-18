@@ -57,3 +57,32 @@ Oxiri.
 ## Jonli yangilanish
 
 Bu qator fayl özgargaç özi paydo böldi.
+
+## Formulalar
+
+Satr ichida: $E = mc^2$ va $\frac{a}{b} + \sqrt{x^2+y^2}$. Pul: $5 va $10 oddiy matn qoladi.
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+
+$$\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}$$
+
+## Sxema
+
+```mermaid
+flowchart LR
+  A[Fayl] --> B{Markdown?}
+  B -- ha --> C[Chizish]
+  B -- yo'q --> D[Xato]
+```
+
+```mermaid
+sequenceDiagram
+  Foydalanuvchi->>Korgich: fayl ochish
+  Korgich-->>Foydalanuvchi: tayyor
+```
+
+```mermaid
+bu noto'g'ri sxema
+```

@@ -5,6 +5,7 @@ Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda o�
 ## Imkoniyatlar
 
 - Sarlavhalar, röyxatlar, jadvallar, çizilgan matn, vazifa röyxatlari (`- [x]`), izohlar (sahifa oxirida), ta'rif röyxatlari, kod bloklari (til böyiça rangli), iqtibos, rasm.
+- Formulalar (LaTeX): satr içida `$E=mc^2$`, alohida satrda `$$ ... $$` (KaTeX). Sxemalar: ` ```mermaid ` bloki (Mermaid, `flowchart`, `sequenceDiagram` va boşqalar); mavzu özgarsa sxema qayta çiziladi. Ikkalasi ham internetsiz işlaydi, kutubxonalar faqat kerak bölganda yuklanadi. Pul belgisi («$5 va $10») formula hisoblanmaydi.
 - Ustki YAML qismi (`---` ichidagi sarlavha va boşqa maydonlar) körsatilmaydi.
 - Mundarija paneli (`Ctrl+B`): sarlavhalar böyiça ötiş, hozirgi bölim belgilanib turadi.
 - Yoruğ va qoronği mavzu (`Ctrl+D`); dastlab Windows sozlamasiga qaraydi, tanlovingiz eslab qolinadi.

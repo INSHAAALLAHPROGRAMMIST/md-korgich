@@ -21,6 +21,7 @@ from urllib.parse import unquote
 import webview
 from markdown_it import MarkdownIt
 from mdit_py_plugins.deflist import deflist_plugin
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
@@ -42,6 +43,8 @@ _FORMATTER = HtmlFormatter(nowrap=True)
 
 def _highlight(code: str, lang: str, _attrs) -> str:
     name = (lang or "").strip().split()[0] if (lang or "").strip() else ""
+    if name.lower() == "mermaid":  # sxema: JS tomonda çiziladi
+        return f'<pre class="mermaid-src">{htmllib.escape(code)}</pre>'
     try:
         lexer = get_lexer_by_name(name) if name else TextLexer()
     except ClassNotFound:
@@ -84,6 +87,7 @@ def _build_md() -> MarkdownIt:
     md.use(footnote_plugin)
     md.use(deflist_plugin)
     md.use(front_matter_plugin)
+    md.use(dollarmath_plugin, allow_space=False, allow_digits=False, double_inline=True)
     md.core.ruler.push("heading_ids", _heading_ids)
     return md
 
@@ -218,6 +222,15 @@ class Api:
         if target.suffix.lower() in MD_EXTS and target.is_file():
             self._v.open(target)
 
+    def lib(self, name: str) -> str:
+        """Formula/sxema kutubxonasini (faqat kerak bö'lganda) JS'ga beradi."""
+        files = {"katex-js": "katex.min.js", "katex-css": "katex.css", "mermaid": "mermaid.min.js"}
+        fn = files.get(name)
+        if fn is None:
+            return ""
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "vendor"
+        return (base / fn).read_text(encoding="utf-8")
+
     def open_external(self, url: str) -> None:
         if re.match(r"^(https?://|mailto:)", url, re.I):
             webbrowser.open(url)
@@ -309,6 +322,12 @@ pre.highlight{background:var(--code-bg)!important}
 #content .footnotes{font-size:.9em;color:var(--muted)}
 #content .footnotes-sep{margin-top:32px}
 #content sup.footnote-ref a,#content .footnote-backref{text-decoration:none}
+.math.block{display:block;overflow-x:auto;overflow-y:hidden;margin:0 0 16px;text-align:center;padding:4px 0}
+.math.merr{color:#cf222e}
+.mdiagram{margin:0 0 16px;text-align:center;overflow-x:auto}
+.mdiagram svg{max-width:100%;height:auto}
+.mdiagram.bad{text-align:left;border:1px solid #cf222e;background:#cf222e18;border-radius:8px;padding:10px 14px}
+.mdiagram .merr-t{color:#cf222e;font-size:13px;margin-bottom:8px}
 .err{border:1px solid #cf222e;background:#cf222e18;border-radius:8px;padding:14px 16px}
 #welcome{text-align:center;margin-top:18vh;color:var(--muted)}
 #welcome h1{border:0;color:var(--fg);font-size:1.8em;margin-bottom:.3em}
@@ -344,7 +363,7 @@ const store = {
 function applyTheme(t){ document.documentElement.setAttribute('data-theme', t); }
 let theme = store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 applyTheme(theme);
-function toggleTheme(){ theme = theme === 'dark' ? 'light' : 'dark'; store.set('theme', theme); applyTheme(theme); }
+function toggleTheme(){ theme = theme === 'dark' ? 'light' : 'dark'; store.set('theme', theme); applyTheme(theme); redrawDiagrams(); }
 
 /* ---- mundarija ---- */
 let tocOn = store.get('toc', '1') === '1';
@@ -403,7 +422,7 @@ function setContent(html, name, fullPath, keepScroll){
     const w = document.createElement('div'); w.className = 'tw';
     t.parentNode.insertBefore(w, t); w.appendChild(t);
   });
-  content.querySelectorAll('pre').forEach(pre => {
+  content.querySelectorAll('pre:not(.mermaid-src)').forEach(pre => {
     const b = document.createElement('button'); b.className = 'cp'; b.textContent = 'Nusxa'; b.type = 'button';
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(pre.querySelector('code').innerText); b.textContent = 'Nusxalandi'; }
@@ -416,6 +435,74 @@ function setContent(html, name, fullPath, keepScroll){
   buildToc();
   window.scrollTo({top: y, behavior: 'instant'});
   markActive();
+  renderExtras().then(() => { window.scrollTo({top: y, behavior: 'instant'}); markActive(); });
+}
+
+/* ---- formulalar (KaTeX) va sxemalar (Mermaid): kutubxona faqat kerak bö'lganda yuklanadi ---- */
+const loaded = {};
+function loadLib(key){
+  if (!loaded[key]) loaded[key] = pywebview.api.lib(key).then(src => src);
+  return loaded[key];
+}
+let katexReady = null, mermaidReady = null;
+function ensureKatex(){
+  return katexReady || (katexReady = Promise.all([loadLib('katex-css'), loadLib('katex-js')]).then(([css, js]) => {
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    (0, eval)(js);
+  }));
+}
+function ensureMermaid(){
+  return mermaidReady || (mermaidReady = loadLib('mermaid').then(js => { (0, eval)(js); }));
+}
+function mermaidInit(){
+  mermaid.initialize({startOnLoad:false, securityLevel:'strict', theme: theme === 'dark' ? 'dark' : 'default',
+    fontFamily:'inherit', flowchart:{htmlLabels:false}});
+}
+let mermaidSeq = 0, renderGen = 0;
+async function renderExtras(){
+  const gen = ++renderGen;
+  const maths = [...content.querySelectorAll('.math')];
+  if (maths.length){
+    try {
+      await ensureKatex();
+      if (gen !== renderGen) return;
+      maths.forEach(el => {
+        const tex = el.textContent, block = el.classList.contains('block');
+        try { katex.render(tex, el, {displayMode: block, throwOnError: false, output: 'htmlAndMathml'}); }
+        catch(e){ el.classList.add('merr'); }
+      });
+    } catch(e){ maths.forEach(el => el.classList.add('merr')); }
+  }
+  const pres = [...content.querySelectorAll('pre.mermaid-src')];
+  if (pres.length){
+    try { await ensureMermaid(); mermaidInit(); } catch(e){ return; }
+    if (gen !== renderGen) return;
+    for (const pre of pres){
+      const src = pre.textContent;
+      const box = document.createElement('div'); box.className = 'mdiagram'; box.dataset.src = src;
+      pre.replaceWith(box);
+      await drawDiagram(box);
+    }
+  }
+}
+async function drawDiagram(box){
+  const src = box.dataset.src;
+  try {
+    const r = await mermaid.render('mmd' + (++mermaidSeq), src);
+    box.innerHTML = r.svg;
+    box.classList.remove('bad');
+  } catch(e){
+    document.querySelectorAll('[id^="dmmd"]').forEach(n => n.remove());
+    box.classList.add('bad');
+    box.innerHTML = '<div class="merr-t">Sxemada xato: ' + String((e && e.message) || e).split('\n')[0].replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;') + '</div><pre></pre>';
+    box.querySelector('pre').textContent = src;
+  }
+}
+async function redrawDiagrams(){
+  const boxes = [...content.querySelectorAll('.mdiagram')];
+  if (!boxes.length || typeof mermaid === 'undefined') return;
+  mermaidInit();
+  for (const b of boxes) await drawDiagram(b);
 }
 
 /* ---- havolalar ---- */

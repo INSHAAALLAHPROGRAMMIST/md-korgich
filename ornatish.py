@@ -20,7 +20,7 @@ from pathlib import Path
 
 NOM = "MD Körgiç"
 EXE = "MdKorgich.exe"
-VERSIYA = "0.2.1"
+VERSIYA = "0.3.0"
 KENGAYTMALAR = (".md", ".markdown")
 PROGID = "MdKorgich.md"
 QOLLAB = "Software\\MdKorgich\\Capabilities"
