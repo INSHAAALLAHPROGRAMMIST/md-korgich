@@ -477,7 +477,7 @@ def main() -> None:
         if sys.argv[1] == "--install":
             ornatish.ornat()
             if not jim:
-                ornatish.xabar(f"Örnatildi. Endi .md fayl ustida sichqonçaning öng tugmasini bosib «{ornatish.BAND}»ni tanlang.")
+                ornatish.xabar(ornatish.OXIRGI_XABAR)
         else:
             ornatish.olib_tashla()
             if not jim:

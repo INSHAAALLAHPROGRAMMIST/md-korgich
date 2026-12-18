@@ -8,7 +8,7 @@ Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda o�
 - Ustki YAML qismi (`---` ichidagi sarlavha va boşqa maydonlar) körsatilmaydi.
 - Mundarija paneli (`Ctrl+B`): sarlavhalar böyiça ötiş, hozirgi bölim belgilanib turadi.
 - Yoruğ va qoronği mavzu (`Ctrl+D`); dastlab Windows sozlamasiga qaraydi, tanlovingiz eslab qolinadi.
-- Fayl oçiş: `Ctrl+O`, fayl oynaga tortib taşlanadi yoki kontekst menyudan.
+- Fayl oçiş: `Ctrl+O`, fayl oynaga tortib taşlanadi yoki faylni öng tugma bilan bosib «Birga oçiş» → «MD Körgiç».
 - Fayl özgarsa, oyna özi yangilanadi va sahifadagi joyingiz saqlanadi. Matn muharririda yozib turganda yonida körib turişga qulay.
 - Kompyuterdagi rasmlar (30 MB gaça) hujjatning özida körsatiladi; `.md` fayllarga olib boruvçi nisbiy havolalar ham şu oynada oçiladi, `http`, `https`, `mailto` havolalari esa brauzerda.
 - Faylning matni UTF-8, bölmasa Windows-1251 yoki 1252 deb o'qiladi.
@@ -19,15 +19,15 @@ Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda o�
 `MdKorgich.exe` ni oçing. Birinçi işga tuşişda dastur örnatişni taklif qiladi. «Ha» desangiz:
 
 - dastur `%LOCALAPPDATA%\Programs\MdKorgich` papkasiga nusxalanadi, administrator huquqi söralmaydi;
-- `.md` va `.markdown` fayl ustida sichqonçaning öng tugmasida «MD Körgiçda oçiş» bandi paydo böladi;
-- «Birga oçiş» röyxatida va Başlat menyusida dastur körinadi;
+- `.md` va `.markdown` fayl uçun dastur «Birga oçiş» röyxatida, «Qaysi dastur bilan oçiş» oynasida va Windows'ning «Standart ilovalar» sozlamasida körinadi. Öng tugma menyusiga alohida band qöşilmaydi;
+- Başlat menyusiga yorliq qöşiladi;
 - Windows sozlamalarida («Ilovalar» bölimi) olib tashlaş yozuvi paydo böladi.
 
 «Yöq» desangiz, dastur örnatilmasdan işlayveradi. Bu savol faqat bir marta söraladi.
 
 Buyruq qatoridan: `MdKorgich.exe --install` va `MdKorgich.exe --uninstall` (`--quiet` qöşilsa, xabar oynasi çiqmaydi). Olib tashlaş reyestr yozuvlarini, yorliqni va dastur papkasini öçiradi; `%LOCALAPPDATA%\MdKorgich` (mavzu va mundarija tanlovi) qoladi.
 
-`.md` faylni ikki marta bosib oçiş uçun Windows buni özingiz belgilaşingizni talab qiladi: faylni öng tugma bilan bosing, «Birga oçiş» → «Boşqa ilovani tanlaş» → «MD Körgiç», «Doim» katakçasini yoqing.
+`.md` faylni ikki marta bosib oçiş uçun Windows buni özingiz belgilaşingizni talab qiladi: faylni öng tugma bilan bosing, «Birga oçiş» → «Boşqa ilovani tanlaş» → «MD Körgiç», «Doim» katakçasini yoqing. Yoki Windows sozlamalarida «Standart ilovalar» → `.md` ni tanlang.
 
 Dastur raqamli imzolanmagan. Internetdan yuklab olinganda Windows «Windows protected your PC» oynasini körsatişi mumkin: «More info», keyin «Run anyway».
 

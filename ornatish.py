@@ -2,9 +2,9 @@
 
 Faqat joriy foydalanuvçi uçun (HKCU) yoziladi, boşqa dasturlarga tegmaydi:
   * dastur %LOCALAPPDATA%\\Programs\\MdKorgich ichiga nusxalanadi;
-  * .md va .markdown fayl ustida sichqonçaning öng tugmasida
-    «MD Körgiçda oçiş» bandi paydo böladi;
-  * «Birga oçiş» ro'yxatida dastur körinadi;
+  * .md va .markdown fayl uçun «Qaysi dastur bilan oçiş» oynasida, öng tugma menyusidagi
+    «Birga oçiş» röyxatida va Windows'ning «Standart ilovalar» sozlamasida dastur körinadi
+    (kontekst menyuga alohida band qöşilmaydi);
   * Başlat menyusida yorliq, «Ilovalar va imkoniyatlar»da olib tashlaş yozuvi.
 Standart dastur etib belgilaşni Windows özi faqat foydalanuvçining özi qilişiga ruxsat beradi.
 """
@@ -20,9 +20,11 @@ from pathlib import Path
 
 NOM = "MD Körgiç"
 EXE = "MdKorgich.exe"
-VERSIYA = "0.2.0"
+VERSIYA = "0.2.1"
 KENGAYTMALAR = (".md", ".markdown")
-BAND = "MD Körgiçda oçiş"
+PROGID = "MdKorgich.md"
+QOLLAB = "Software\\MdKorgich\\Capabilities"
+RO_YXAT = r"Software\RegisteredApplications"
 
 PAPKA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "MdKorgich"
 YORLIQ = (
@@ -32,6 +34,9 @@ YORLIQ = (
 OLIB_TASHLASH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MdKorgich"
 ILOVA = r"Software\Classes\Applications\MdKorgich.exe"
 SOZLAMA = r"Software\MdKorgich"
+
+
+OXIRGI_XABAR = "Örnatildi. Endi .md faylni öng tugma bilan bosib «Birga oçiş» → «MD Körgiç»ni tanlang."
 
 
 def xabar(matn: str, sarlavha: str = NOM, tur: int = 0x40) -> int:
@@ -55,6 +60,14 @@ def _ochir(kalit: str) -> None:
                     break
                 _ochir(kalit + "\\" + ichki)
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, kalit)
+    except FileNotFoundError:
+        pass
+
+
+def _qiymat_ochir(kalit: str, nom: str) -> None:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, kalit, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, nom)
     except FileNotFoundError:
         pass
 
@@ -96,17 +109,30 @@ def ornat() -> None:
         shutil.copy2(manba, maqsad)
     buyruq = f'"{maqsad}" "%1"'
 
+    for kengaytma in KENGAYTMALAR:  # 0.2.0 qöşgan alohida kontekst menyu bandi endi kerak emas
+        _ochir(rf"Software\Classes\SystemFileAssociations\{kengaytma}\shell\MdKorgich")
+
+    # Hujjat turi (ProgID): «Qaysi dastur bilan oçiş» oynasida va «Birga oçiş» röyxatida körinişi uçun
+    pr = rf"Software\Classes\{PROGID}"
+    _qiymat(pr, None, "Markdown hujjati")
+    _qiymat(pr + r"\DefaultIcon", None, f'"{maqsad}",0')
+    _qiymat(pr + r"\shell\open", "FriendlyAppName", NOM)
+    _qiymat(pr + r"\shell\open\command", None, buyruq)
     for kengaytma in KENGAYTMALAR:
-        asos = rf"Software\Classes\SystemFileAssociations\{kengaytma}\shell\MdKorgich"
-        _qiymat(asos, None, BAND)
-        _qiymat(asos, "Icon", f'"{maqsad}",0')
-        _qiymat(asos + r"\command", None, buyruq)
+        _qiymat(rf"Software\Classes\{kengaytma}\OpenWithProgids", PROGID, "")
 
     _qiymat(ILOVA, "FriendlyAppName", NOM)
-    _qiymat(ILOVA + r"\shell\open", None, BAND)
+    _qiymat(ILOVA + r"\DefaultIcon", None, f'"{maqsad}",0')
     _qiymat(ILOVA + r"\shell\open\command", None, buyruq)
     for kengaytma in KENGAYTMALAR:
         _qiymat(ILOVA + r"\SupportedTypes", kengaytma, "")
+
+    # Windows sozlamalaridagi «Standart ilovalar» röyxati uçun
+    _qiymat(QOLLAB, "ApplicationName", NOM)
+    _qiymat(QOLLAB, "ApplicationDescription", "Markdown (.md) fayllarni çiroyli körsatadi")
+    for kengaytma in KENGAYTMALAR:
+        _qiymat(QOLLAB + r"\FileAssociations", kengaytma, PROGID)
+    _qiymat(RO_YXAT, "MdKorgich", QOLLAB)
 
     _qiymat(OLIB_TASHLASH, "DisplayName", NOM)
     _qiymat(OLIB_TASHLASH, "DisplayVersion", VERSIYA)
@@ -125,7 +151,12 @@ def ornat() -> None:
 
 def olib_tashla() -> None:
     for kengaytma in KENGAYTMALAR:
+        # 0.2.0 da qöşilgan alohida kontekst menyu bandi (eski örnatmalarni tozalaş uçun)
         _ochir(rf"Software\Classes\SystemFileAssociations\{kengaytma}\shell\MdKorgich")
+        _qiymat_ochir(rf"Software\Classes\{kengaytma}\OpenWithProgids", PROGID)
+    _ochir(rf"Software\Classes\{PROGID}")
+    _ochir(QOLLAB)
+    _qiymat_ochir(RO_YXAT, "MdKorgich")
     _ochir(ILOVA)
     _ochir(OLIB_TASHLASH)
     try:
@@ -155,12 +186,12 @@ def birinchi_savol() -> None:
     _qiymat(SOZLAMA, "Soraldi", "1")
     javob = xabar(
         "Dastur kompyuterga örnatilsinmi?\n\n"
-        "Örnatilsa, .md fayl ustida sichqonçaning öng tugmasini bosib "
-        f"«{BAND}»ni tanlaş mumkin böladi, Başlat menyusiga yorliq qöşiladi. "
+        "Örnatilsa, .md faylni öng tugma bilan bosib «Birga oçiş» röyxatidan MD Körgiçni tanlaş mumkin böladi, "
+        "Başlat menyusiga yorliq qöşiladi. "
         "Administrator huquqi kerak emas.\n\n"
         "Bu savol faqat bir marta so'raladi. «Yöq» desangiz, dastur oddiy işlayveradi.",
         NOM, 0x24,
     )
     if javob == 6:
         ornat()
-        xabar(f"Örnatildi. Endi .md fayl ustida sichqonçaning öng tugmasini bosib «{BAND}»ni tanlang.")
+        xabar(OXIRGI_XABAR)
