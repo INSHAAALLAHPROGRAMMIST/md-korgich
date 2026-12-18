@@ -1,0 +1,57 @@
+# MD Körgiç
+
+Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda oçadi. Fayl özgarsa, oyna özi yangilanadi.
+
+## Imkoniyatlar
+
+- Sarlavhalar, röyxatlar, jadvallar, çizilgan matn, vazifa röyxatlari (`- [x]`), izohlar (sahifa oxirida), ta'rif röyxatlari, kod bloklari (til böyiça rangli), iqtibos, rasm.
+- Ustki YAML qismi (`---` ichidagi sarlavha va boşqa maydonlar) körsatilmaydi.
+- Mundarija paneli (`Ctrl+B`): sarlavhalar böyiça ötiş, hozirgi bölim belgilanib turadi.
+- Yoruğ va qoronği mavzu (`Ctrl+D`); dastlab Windows sozlamasiga qaraydi, tanlovingiz eslab qolinadi.
+- Fayl oçiş: `Ctrl+O`, fayl oynaga tortib taşlanadi yoki kontekst menyudan.
+- Fayl özgarsa, oyna özi yangilanadi va sahifadagi joyingiz saqlanadi. Matn muharririda yozib turganda yonida körib turişga qulay.
+- Kompyuterdagi rasmlar (30 MB gaça) hujjatning özida körsatiladi; `.md` fayllarga olib boruvçi nisbiy havolalar ham şu oynada oçiladi, `http`, `https`, `mailto` havolalari esa brauzerda.
+- Faylning matni UTF-8, bölmasa Windows-1251 yoki 1252 deb o'qiladi.
+- Xavfsizlik: hujjatdagi `script`, `iframe`, `form`, `style` kabi teglar va `on...` atributlari olib tashlanadi.
+
+## Örnatiş
+
+`MdKorgich.exe` ni oçing. Birinçi işga tuşişda dastur örnatişni taklif qiladi. «Ha» desangiz:
+
+- dastur `%LOCALAPPDATA%\Programs\MdKorgich` papkasiga nusxalanadi, administrator huquqi söralmaydi;
+- `.md` va `.markdown` fayl ustida sichqonçaning öng tugmasida «MD Körgiçda oçiş» bandi paydo böladi;
+- «Birga oçiş» röyxatida va Başlat menyusida dastur körinadi;
+- Windows sozlamalarida («Ilovalar» bölimi) olib tashlaş yozuvi paydo böladi.
+
+«Yöq» desangiz, dastur örnatilmasdan işlayveradi. Bu savol faqat bir marta söraladi.
+
+Buyruq qatoridan: `MdKorgich.exe --install` va `MdKorgich.exe --uninstall` (`--quiet` qöşilsa, xabar oynasi çiqmaydi). Olib tashlaş reyestr yozuvlarini, yorliqni va dastur papkasini öçiradi; `%LOCALAPPDATA%\MdKorgich` (mavzu va mundarija tanlovi) qoladi.
+
+`.md` faylni ikki marta bosib oçiş uçun Windows buni özingiz belgilaşingizni talab qiladi: faylni öng tugma bilan bosing, «Birga oçiş» → «Boşqa ilovani tanlaş» → «MD Körgiç», «Doim» katakçasini yoqing.
+
+Dastur raqamli imzolanmagan. Internetdan yuklab olinganda Windows «Windows protected your PC» oynasini körsatişi mumkin: «More info», keyin «Run anyway».
+
+## Talablar
+
+- Windows 10 va undan yangisi. Dastur Microsoft Edge WebView2 ni işlatadi (Windows 11 da ham, yangilangan Windows 10 da ham odatda bor).
+- Windows 10 da sinalgan. Windows 11 da, 32 bitli Windows da va katta (bir necha MB) hujjatlarda sinalmagan.
+
+## Yiğiş
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+build.bat
+```
+
+`build.bat` boğliqliklarni (`requirements.txt`) va PyInstaller'ni örnatadi, `dist\MdKorgich.exe` ni yiğadi. Yiğmasdan işga tuşiriş: `python md_korgich.py sinov.md`.
+
+Fayllar: `md_korgich.py` — dastur va oyna; `ornatish.py` — örnatiş va olib tashlaş; `sinov.md` — barcha imkoniyatlarni körsatadigan misol (xavfsizlik sinovi bilan); `ikonka.svg` va `mdkorgich.ico` — ikonka.
+
+## Maxfiylik
+
+Dastur internetga ulanmaydi va heç narsa yubormaydi. Mavzu va mundarija tanlovi kompyuteringizdagi `%LOCALAPPDATA%\MdKorgich` papkasida turadi.
+
+## Litsenziya
+
+Hippocratic License 3.0 (modullar: Copyleft, Military Activities) va muallifning qöşimça şartlari: `LICENSE`, özbekça tuşuntirişi `LICENSE-uz.md`. Bu oçiq manba (open source) litsenziyasi emas, çunki işlatiş sohasini çeklaydi. Uçinçi tomon kutubxonalari: `NOTICE.md`.
