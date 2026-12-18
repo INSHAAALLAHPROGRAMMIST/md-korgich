@@ -20,7 +20,7 @@ from pathlib import Path
 
 NOM = "MD Körgiç"
 EXE = "MdKorgich.exe"
-VERSIYA = "0.2"
+VERSIYA = "0.2.0"
 KENGAYTMALAR = (".md", ".markdown")
 BAND = "MD Körgiçda oçiş"
 
@@ -133,9 +133,9 @@ def olib_tashla() -> None:
     except FileNotFoundError:
         pass
     _yangilash()
-    # Ishlab turgan fayl özini öçira olmaydi: dastur çiqqaç, papka öçiriladi
+    # Işlab turgan fayl özini öçira olmaydi: dastur çiqqaç, papka öçiriladi
     if PAPKA.exists():
-        # Satr bir butun beriladi: ro'yxat berilsa, tirnoqlar buzilib, cmd papkani öçirmaydi
+        # Satr bir butun beriladi: röyxat berilsa, tirnoqlar buzilib, cmd papkani öçirmaydi
         subprocess.Popen(
             f'cmd /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "{PAPKA}"',
             creationflags=0x08000000, close_fds=True, cwd=str(PAPKA.parent),

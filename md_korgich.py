@@ -1,4 +1,4 @@
-"""MD Körgiç — .md faylni chiroyli körinişda öçadi.
+"""MD Körgiç — .md faylni chiroyli körinişda oçadi.
 
 Işlatiliş:  python md_korgich.py [fayl.md]
 Fayl özgarsa, oyna özi yangilanadi (sahifadagi joyingiz saqlanadi).
@@ -320,7 +320,7 @@ body.drag #wrap{outline:3px dashed var(--accent);outline-offset:-12px}
 <div id="bar">
   <button id="b-toc" title="Mundarija (Ctrl+B)" aria-label="Mundarija">&#9776;</button>
   <div id="fname"><bdi>Fayl tanlanmagan</bdi></div>
-  <button id="b-open" title="Fayl öçish (Ctrl+O)">Öç…</button>
+  <button id="b-open" title="Fayl oçiş (Ctrl+O)">Oç…</button>
   <button id="b-theme" title="Mavzuni almaştir (Ctrl+D)" aria-label="Mavzu">&#9680;</button>
 </div>
 <nav id="toc" class="hidden" aria-label="Mundarija"></nav>
