@@ -8,12 +8,13 @@ Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda o�
 - Formulalar (LaTeX): satr içida `$E=mc^2$`, alohida satrda `$$ ... $$` (KaTeX). Sxemalar: ` ```mermaid ` bloki (Mermaid, `flowchart`, `sequenceDiagram` va boşqalar); mavzu özgarsa sxema qayta çiziladi. Ikkalasi ham internetsiz işlaydi, kutubxonalar faqat kerak bölganda yuklanadi. Pul belgisi («$5 va $10») formula hisoblanmaydi.
 - Ustki YAML qismi (`---` ichidagi sarlavha va boşqa maydonlar) körsatilmaydi.
 - Mundarija paneli (`Ctrl+B`): sarlavhalar böyiça ötiş, hozirgi bölim belgilanib turadi.
+- Matn böyiça qidiruv (`Ctrl+F`): barça moslik belgilanadi, `Enter` / `Shift+Enter` yoki `F3` bilan keyingisiga ötiladi, `Esc` yopadi.
 - Yoruğ va qoronği mavzu (`Ctrl+D`); dastlab Windows sozlamasiga qaraydi, tanlovingiz eslab qolinadi.
 - Fayl oçiş: `Ctrl+O`, fayl oynaga tortib taşlanadi yoki faylni öng tugma bilan bosib «Birga oçiş» → «MD Körgiç».
 - Fayl özgarsa, oyna özi yangilanadi va sahifadagi joyingiz saqlanadi. Matn muharririda yozib turganda yonida körib turişga qulay.
-- Kompyuterdagi rasmlar (30 MB gaça) hujjatning özida körsatiladi; `.md` fayllarga olib boruvçi nisbiy havolalar ham şu oynada oçiladi, `http`, `https`, `mailto` havolalari esa brauzerda.
+- Hujjat papkasi içidagi rasmlar (`png`, `jpg`, `gif`, `webp`, `bmp`, `ico`, `avif`, `svg`; 30 MB gaça) hujjatning özida körsatiladi. Papkadan taşqaridagi yö'llar (`..\rasm.png`, `C:\...`) va boşqa fayl turlari öqilmaydi. `svg` rasmdagi animatsiya işlaydi, skript işlamaydi. `.md` fayllarga olib boruvçi nisbiy havolalar ham şu oynada oçiladi, `http`, `https`, `mailto` havolalari esa brauzerda.
 - Faylning matni UTF-8, bölmasa Windows-1251 yoki 1252 deb o'qiladi.
-- Xavfsizlik: hujjatdagi `script`, `iframe`, `form`, `style` kabi teglar va `on...` atributlari olib tashlanadi.
+- Xavfsizlik: hujjatdagi `script`, `iframe`, `form`, `style`, `noscript`, `template`, `foreignObject` kabi teglar, `on...` atributlari va `javascript:` havolalari olib tashlanadi. Tozalangan HTML qayta matnga aylantirilmaydi, tugunlar bevosita köçiriladi. Sahifa içida `fetch` va forma yuborişni Content-Security-Policy to'sadi. Inline SVG animatsiyasi (`animate`, `animateTransform`, `set`) saqlanadi, lekin `href` yoki hodisa atributini özgartirmoqçi bölganlari öçiriladi; `<use>` faqat sahifa içidagi `#id` bilan qoladi.
 
 ## Örnatiş
 
@@ -51,7 +52,7 @@ Fayllar: `md_korgich.py` — dastur va oyna; `ornatish.py` — örnatiş va olib
 
 ## Maxfiylik
 
-Dastur internetga ulanmaydi va heç narsa yubormaydi. Mavzu va mundarija tanlovi kompyuteringizdagi `%LOCALAPPDATA%\MdKorgich` papkasida turadi.
+Dasturning özi internetga ulanmaydi va heç narsa yubormaydi. Yagona istisno: hujjatning özida `http` yoki `https` manzilli rasm bölsa (masalan, README'dagi nişon), uni körsatiş uçun şu manzilga so'rov ketadi, xuddi brauzerdagidek. Internetsiz körmoqçi bölsangiz, hujjatdagi rasmlarni faylga köçiring. Mavzu va mundarija tanlovi kompyuteringizdagi `%LOCALAPPDATA%\MdKorgich` papkasida turadi.
 
 ## Litsenziya
 

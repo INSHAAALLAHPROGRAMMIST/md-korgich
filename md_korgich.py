@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import html as htmllib
 import json
-import mimetypes
 import os
 import re
 import sys
@@ -33,6 +32,12 @@ from pygments.util import ClassNotFound
 APP_NAME = "MD Körgiç"
 MD_EXTS = {".md", ".markdown", ".mdown", ".mkd", ".txt"}
 MAX_INLINE_IMAGE = 30 * 1024 * 1024  # 30 MB
+# Sahifaga faqat şu rasmlar joylanadi (boşqa fayl turlari hec qaçon öqilmaydi).
+IMAGE_MIME = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jpe": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".ico": "image/x-icon",
+    ".avif": "image/avif", ".svg": "image/svg+xml",
+}
 
 # --------------------------------------------------------------------------- #
 #  Markdown -> HTML
@@ -97,6 +102,11 @@ _IMG_SRC = re.compile(r"(<img\b[^>]*?\bsrc=)([\"'])(.*?)\2", re.I | re.S)
 
 
 def _inline_local_images(page: str, base: Path) -> str:
+    try:
+        root = base.resolve()
+    except OSError:
+        return page
+
     def repl(m: re.Match) -> str:
         src = htmllib.unescape(m.group(3)).strip()
         if re.match(r"^(https?:|data:|//)", src, re.I):
@@ -104,15 +114,20 @@ def _inline_local_images(page: str, base: Path) -> str:
         if src.lower().startswith("file:///"):
             src = src[8:]
         raw = unquote(src.split("#")[0].split("?")[0])
+        mime = IMAGE_MIME.get(Path(raw).suffix.lower())
+        if mime is None:  # rasm emas (.env, .txt, .py ...): öqilmaydi
+            return m.group(0)
         path = Path(raw)
         if not path.is_absolute():
             path = base / path
         try:
-            if path.is_file() and path.stat().st_size <= MAX_INLINE_IMAGE:
-                mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-                data = base64.b64encode(path.read_bytes()).decode("ascii")
+            real = path.resolve()  # symlink va «..» ni yeçadi
+            if not real.is_relative_to(root):  # hujjat papkasidan taşqari: öqilmaydi
+                return m.group(0)
+            if real.is_file() and real.stat().st_size <= MAX_INLINE_IMAGE:
+                data = base64.b64encode(real.read_bytes()).decode("ascii")
                 return f'{m.group(1)}"data:{mime};base64,{data}"'
-        except OSError:
+        except (OSError, ValueError):
             pass
         return m.group(0)
 
@@ -243,6 +258,7 @@ class Api:
 SHELL = r"""<!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob: http: https:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <title>MD Körgiç</title>
 <style>
 :root{
@@ -332,6 +348,18 @@ pre.highlight{background:var(--code-bg)!important}
 #welcome{text-align:center;margin-top:18vh;color:var(--muted)}
 #welcome h1{border:0;color:var(--fg);font-size:1.8em;margin-bottom:.3em}
 #welcome kbd{margin:0 2px}
+#find{position:fixed;top:52px;right:16px;z-index:30;display:none;align-items:center;gap:4px;padding:6px 8px;
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px #0003}
+#find.on{display:flex}
+#find input{width:200px;height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;
+  background:var(--soft);color:var(--fg);font:inherit;font-size:14px}
+#find input:focus{outline:2px solid var(--accent);outline-offset:0}
+#find button{height:28px;min-width:28px;padding:0 6px;border:1px solid transparent;border-radius:6px;
+  background:transparent;color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
+#find button:hover{background:var(--soft);border-color:var(--border)}
+#find .cnt{min-width:54px;text-align:center;color:var(--muted);font-size:12.5px}
+::highlight(find-all){background:#ffd33d99;color:inherit}
+::highlight(find-cur){background:#ff9632;color:#000}
 body.drag #wrap{outline:3px dashed var(--accent);outline-offset:-12px}
 /*PYGMENTS*/
 </style></head>
@@ -342,12 +370,19 @@ body.drag #wrap{outline:3px dashed var(--accent);outline-offset:-12px}
   <button id="b-open" title="Fayl oçiş (Ctrl+O)">Oç…</button>
   <button id="b-theme" title="Mavzuni almaştir (Ctrl+D)" aria-label="Mavzu">&#9680;</button>
 </div>
+<div id="find" role="search">
+  <input id="find-q" type="text" placeholder="Qidiruv…" aria-label="Qidiruv" autocomplete="off" spellcheck="false">
+  <span class="cnt" id="find-n"></span>
+  <button id="find-prev" title="Oldingi (Shift+Enter)" aria-label="Oldingi">&#8593;</button>
+  <button id="find-next" title="Keyingi (Enter)" aria-label="Keyingi">&#8595;</button>
+  <button id="find-x" title="Yopiş (Esc)" aria-label="Yopiş">&#10005;</button>
+</div>
 <nav id="toc" class="hidden" aria-label="Mundarija"></nav>
 <div id="wrap"><article id="content">
   <div id="welcome">
     <h1>MD Körgiç</h1>
     <p>Markdown faylni bu yerga taşlang<br>yoki <kbd>Ctrl</kbd>+<kbd>O</kbd> bosib tanlang.</p>
-    <p style="font-size:13px"><kbd>Ctrl</kbd>+<kbd>B</kbd> mundarija &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>D</kbd> mavzu</p>
+    <p style="font-size:13px"><kbd>Ctrl</kbd>+<kbd>B</kbd> mundarija &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>D</kbd> mavzu &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>F</kbd> qidiruv</p>
   </div>
 </article></div>
 <script>
@@ -398,24 +433,40 @@ function markActive(){
 let tick = false;
 addEventListener('scroll', () => { if (!tick){ tick = true; requestAnimationFrame(() => { tick = false; markActive(); }); } }, {passive:true});
 
-/* ---- xavfsizlik: skript va hodisa atributlarini olib tashlaymiz ---- */
+/* ---- xavfsizlik: skript va hodisa atributlarini olib tashlaymiz ----
+   Muhim: tozalangan HTML qayta matnga aylantirilmaydi (innerHTML yöq), tugunlar to'g'ridan-to'g'ri köçiriladi.
+   DOMParser'da skript öçiq, sahifada yoqiq: <noscript> kabi teglar ikki xil öqiladi (mXSS), şuning uçun ular öçiriladi. */
+const BAD_TAGS = 'script,iframe,object,embed,applet,link,meta,base,form,style,frame,frameset,noscript,noembed,noframes,' +
+  'template,xmp,plaintext,portal,foreignObject';
+/* SVG teglari registrga sezgir (animateTransform), şuning uçun nom localName bö'yiça tekşiriladi. */
+const HREFISH = /^(xlink:)?href$|^on|^src$|^srcdoc$|^action$|^formaction$|^data$/;
 function sanitize(src){
   const doc = new DOMParser().parseFromString(src, 'text/html');
-  doc.querySelectorAll('script,iframe,object,embed,link,meta,base,form,style,frame,frameset').forEach(n => n.remove());
+  doc.querySelectorAll(BAD_TAGS).forEach(n => n.remove());
   doc.querySelectorAll('*').forEach(el => {
+    const tag = el.localName.toLowerCase();
+    if (tag === 'foreignobject') { el.remove(); return; }
+    /* SMIL animatsiya xavfsiz, lekin href/hodisa atributini özgartirsa — öçiriladi */
+    if (['animate', 'set', 'animatetransform', 'animatemotion'].includes(tag) &&
+        HREFISH.test((el.getAttribute('attributeName') || '').trim().toLowerCase())) { el.remove(); return; }
+    /* <use> faqat sahifa içidagi #id ga ishora qilsa qoladi */
+    if (tag === 'use') {
+      const h = (el.getAttribute('href') || el.getAttribute('xlink:href') || '').trim();
+      if (!h.startsWith('#')) { el.remove(); return; }
+    }
     for (const a of [...el.attributes]){
       const n = a.name.toLowerCase(), v = a.value.replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
-      if (n.startsWith('on') || n === 'srcdoc') el.removeAttribute(a.name);
-      else if (['href','src','xlink:href','action','formaction'].includes(n) && /^(javascript|vbscript):/.test(v)) el.removeAttribute(a.name);
+      if (n.startsWith('on') || n === 'srcdoc' || n === 'style' && /expression|url\(|@import/.test(v)) el.removeAttribute(a.name);
+      else if (['href','src','xlink:href','action','formaction','data'].includes(n) && /^(javascript|vbscript):/.test(v)) el.removeAttribute(a.name);
     }
   });
-  return doc.body.innerHTML;
+  return [...doc.body.childNodes].map(n => document.importNode(n, true));
 }
 
 /* ---- mazmunni almaştirish ---- */
 function setContent(html, name, fullPath, keepScroll){
   const y = keepScroll ? window.scrollY : 0;
-  content.innerHTML = sanitize(html);
+  content.replaceChildren(...sanitize(html));
   $('#fname').innerHTML = '<bdi></bdi>';
   $('#fname bdi').textContent = fullPath; $('#fname').title = fullPath;
   content.querySelectorAll('table').forEach(t => {
@@ -435,7 +486,8 @@ function setContent(html, name, fullPath, keepScroll){
   buildToc();
   window.scrollTo({top: y, behavior: 'instant'});
   markActive();
-  renderExtras().then(() => { window.scrollTo({top: y, behavior: 'instant'}); markActive(); });
+  if ($('#find').classList.contains('on')) runFind(true);
+  renderExtras().then(() => { window.scrollTo({top: y, behavior: 'instant'}); markActive(); if ($('#find').classList.contains('on')) runFind(true); });
 }
 
 /* ---- formulalar (KaTeX) va sxemalar (Mermaid): kutubxona faqat kerak bö'lganda yuklanadi ---- */
@@ -505,6 +557,70 @@ async function redrawDiagrams(){
   for (const b of boxes) await drawDiagram(b);
 }
 
+/* ---- qidiruv (Ctrl+F) ---- */
+const fq = $('#find-q'), fn = $('#find-n');
+let hits = [], hitI = -1;
+const hasHL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
+function clearHL(){ if (hasHL){ CSS.highlights.delete('find-all'); CSS.highlights.delete('find-cur'); } }
+function collectHits(q){
+  hits = [];
+  if (!q) return;
+  const needle = q.toLocaleLowerCase();
+  const w = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => n.parentElement && n.parentElement.closest('button.cp,script,style')
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n; (n = w.nextNode());){
+    const t = n.nodeValue.toLocaleLowerCase();
+    if (t.length !== n.nodeValue.length) continue;
+    for (let i = t.indexOf(needle); i !== -1; i = t.indexOf(needle, i + needle.length)){
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length); hits.push(r);
+    }
+  }
+}
+function paintHL(go){
+  fn.textContent = fq.value ? (hits.length ? (hitI + 1) + ' / ' + hits.length : 'Yöq') : '';
+  if (!hasHL) return;
+  clearHL();
+  if (!hits.length) return;
+  CSS.highlights.set('find-all', new Highlight(...hits));
+  if (hitI >= 0){
+    CSS.highlights.set('find-cur', new Highlight(hits[hitI]));
+    if (go){
+      const rc = hits[hitI].getBoundingClientRect();
+      if (rc.top < 60 || rc.bottom > innerHeight - 20)
+        window.scrollTo({top: window.scrollY + rc.top - innerHeight / 3, behavior: 'instant'});
+    }
+  }
+}
+function runFind(keepIdx){
+  const q = fq.value;
+  if (!hasHL){ fn.textContent = ''; return; }
+  collectHits(q);
+  hitI = hits.length ? (keepIdx && hitI >= 0 ? Math.min(hitI, hits.length - 1) : 0) : -1;
+  paintHL(!keepIdx);
+}
+function stepFind(d){
+  if (!hasHL){ if (fq.value) window.find(fq.value, false, d < 0, true); return; }
+  if (!hits.length){ runFind(false); return; }
+  hitI = (hitI + d + hits.length) % hits.length;
+  paintHL(true);
+}
+function openFind(){
+  $('#find').classList.add('on');
+  const sel = String(getSelection()).trim();
+  if (sel && sel.length < 100 && !sel.includes('\n')) fq.value = sel;
+  fq.focus(); fq.select(); runFind(false);
+}
+function closeFind(){ $('#find').classList.remove('on'); clearHL(); hits = []; hitI = -1; }
+fq.addEventListener('input', () => runFind(false));
+fq.addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+  else if (e.key === 'Escape'){ e.preventDefault(); closeFind(); }
+});
+$('#find-next').onclick = () => stepFind(1);
+$('#find-prev').onclick = () => stepFind(-1);
+$('#find-x').onclick = closeFind;
+
 /* ---- havolalar ---- */
 document.addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return;
@@ -526,6 +642,12 @@ $('#b-open').onclick = () => pywebview.api.open_dialog();
 $('#b-theme').onclick = toggleTheme;
 $('#b-toc').onclick = toggleToc;
 addEventListener('keydown', e => {
+  if ((e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') || e.key === 'F3'){
+    e.preventDefault();
+    if ($('#find').classList.contains('on') && e.key === 'F3') stepFind(e.shiftKey ? -1 : 1); else openFind();
+    return;
+  }
+  if (e.key === 'Escape' && $('#find').classList.contains('on')){ closeFind(); return; }
   if (!e.ctrlKey || e.altKey || e.shiftKey) return;
   const k = e.key.toLowerCase();
   if (k === 'o'){ e.preventDefault(); pywebview.api.open_dialog(); }
