@@ -2,6 +2,8 @@
 
 Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda oçadi. Fayl özgarsa, oyna özi yangilanadi.
 
+<img src="docs/ekran-oyna.png" width="700" alt="Ekran rasmi">
+
 ## Imkoniyatlar
 
 - Sarlavhalar, röyxatlar, jadvallar, çizilgan matn, vazifa röyxatlari (`- [x]`), izohlar (sahifa oxirida), ta'rif röyxatlari, kod bloklari (til böyiça rangli), iqtibos, rasm.
