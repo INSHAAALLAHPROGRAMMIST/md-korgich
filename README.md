@@ -2,6 +2,8 @@
 
 Windows uçun reklamasiz Markdown körgiç: `.md` faylni çiroyli körinişda oçadi. Fayl özgarsa, oyna özi yangilanadi.
 
+Sahifasi va yuklab oliş: [asqotar.uz/ilova/md-korgich](https://asqotar.uz/ilova/md-korgich/)
+
 <img src="docs/ekran-oyna.png" width="700" alt="Ekran rasmi">
 
 ## Imkoniyatlar
