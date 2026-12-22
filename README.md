@@ -17,8 +17,8 @@ Sahifasi va yuklab oliş: [asqotar.uz/ilova/md-korgich](https://asqotar.uz/ilova
 - Fayl oçiş: `Ctrl+O`, fayl oynaga tortib taşlanadi yoki faylni öng tugma bilan bosib «Birga oçiş» → «MD Körgiç».
 - Fayl özgarsa, oyna özi yangilanadi va sahifadagi joyingiz saqlanadi. Matn muharririda yozib turganda yonida körib turişga qulay.
 - Hujjat papkasi içidagi rasmlar (`png`, `jpg`, `gif`, `webp`, `bmp`, `ico`, `avif`, `svg`; 30 MB gaça) hujjatning özida körsatiladi. Papkadan taşqaridagi yö'llar (`..\rasm.png`, `C:\...`) va boşqa fayl turlari öqilmaydi. `svg` rasmdagi animatsiya işlaydi, skript işlamaydi. `.md` fayllarga olib boruvçi nisbiy havolalar ham şu oynada oçiladi, `http`, `https`, `mailto` havolalari esa brauzerda.
-- Faylning matni UTF-8, bölmasa Windows-1251 yoki 1252 deb o'qiladi.
-- Xavfsizlik: hujjatdagi `script`, `iframe`, `form`, `style`, `noscript`, `template`, `foreignObject` kabi teglar, `on...` atributlari va `javascript:` havolalari olib tashlanadi. Tozalangan HTML qayta matnga aylantirilmaydi, tugunlar bevosita köçiriladi. Sahifa içida `fetch` va forma yuborişni Content-Security-Policy to'sadi. Inline SVG animatsiyasi (`animate`, `animateTransform`, `set`) saqlanadi, lekin `href` yoki hodisa atributini özgartirmoqçi bölganlari öçiriladi; `<use>` faqat sahifa içidagi `#id` bilan qoladi.
+- Faylning matni UTF-8, UTF-16 (BOM belgisi bilan), bölmasa Windows-1251 yoki 1252 deb o'qiladi.
+- Xavfsizlik: oynaga dasturning öz sahifasidan boşqa heç narsa yuklanmaydi, tarmoqdagi (`\\server\...`) rasm va hujjat yöllariga murojaat qilinmaydi. Hujjatdagi `script`, `iframe`, `form`, `style`, `noscript`, `template`, `foreignObject`, `area` kabi teglar, `on...` atributlari va `javascript:` havolalari olib tashlanadi. Tozalangan HTML qayta matnga aylantirilmaydi, tugunlar bevosita köçiriladi. Sahifa içida `fetch` va forma yuborişni Content-Security-Policy to'sadi. Inline SVG animatsiyasi (`animate`, `animateTransform`, `set`) saqlanadi, lekin `href` yoki hodisa atributini özgartirmoqçi bölganlari öçiriladi; `<use>` faqat sahifa içidagi `#id` bilan qoladi.
 
 ## Örnatiş
 
@@ -30,6 +30,8 @@ Sahifasi va yuklab oliş: [asqotar.uz/ilova/md-korgich](https://asqotar.uz/ilova
 - Windows sozlamalarida («Ilovalar» bölimi) olib tashlaş yozuvi paydo böladi.
 
 «Yöq» desangiz, dastur örnatilmasdan işlayveradi. Bu savol faqat bir marta söraladi.
+
+Yangilaş: yangi `MdKorgich.exe` ni oçing. Kompyuterda eski versiya örnatilgan bölsa, dastur uni yangilaşni taklif qiladi.
 
 Buyruq qatoridan: `MdKorgich.exe --install` va `MdKorgich.exe --uninstall` (`--quiet` qöşilsa, xabar oynasi çiqmaydi). Olib tashlaş reyestr yozuvlarini, yorliqni va dastur papkasini öçiradi; `%LOCALAPPDATA%\MdKorgich` (mavzu va mundarija tanlovi) qoladi.
 
@@ -52,7 +54,7 @@ build.bat
 
 `build.bat` boğliqliklarni (`requirements.txt`) va PyInstaller'ni örnatadi, `dist\MdKorgich.exe` ni yiğadi. Yiğmasdan işga tuşiriş: `python md_korgich.py sinov.md`.
 
-Fayllar: `md_korgich.py` — dastur va oyna; `ornatish.py` — örnatiş va olib tashlaş; `sinov.md` — barcha imkoniyatlarni körsatadigan misol (xavfsizlik sinovi bilan); `ikonka.svg` va `mdkorgich.ico` — ikonka.
+Fayllar: `md_korgich.py` — dastur va oyna; `ornatish.py` — örnatiş va olib tashlaş; `test_md_korgich.py` — xavfsizlik va örnatiş testlari (`python -m unittest`); `sinov.md` — barcha imkoniyatlarni körsatadigan misol (xavfsizlik sinovi bilan); `ikonka.svg` va `mdkorgich.ico` — ikonka.
 
 ## Maxfiylik
 

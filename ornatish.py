@@ -15,12 +15,13 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import winreg
 from pathlib import Path
 
 NOM = "MD Körgiç"
 EXE = "MdKorgich.exe"
-VERSIYA = "0.3.1"
+VERSIYA = "0.3.2"
 KENGAYTMALAR = (".md", ".markdown")
 PROGID = "MdKorgich.md"
 QOLLAB = "Software\\MdKorgich\\Capabilities"
@@ -34,6 +35,8 @@ YORLIQ = (
 OLIB_TASHLASH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MdKorgich"
 ILOVA = r"Software\Classes\Applications\MdKorgich.exe"
 SOZLAMA = r"Software\MdKorgich"
+# Töliq yö'l: aks holda Windows dastur papkasidagi (masalan, Yuklamalar) begona nusxani işga tuşirişi mumkin
+SYSTEM32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
 
 
 OXIRGI_XABAR = "Örnatildi. Endi .md faylni öng tugma bilan bosib «Birga oçiş» → «MD Körgiç»ni tanlang."
@@ -80,6 +83,39 @@ def ornatilgan() -> bool:
         return False
 
 
+def _raqam(versiya: str) -> tuple[int, ...]:
+    return tuple(int(q) if q.isdigit() else 0 for q in versiya.split("."))
+
+
+def ornatilgan_versiya() -> str:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, OLIB_TASHLASH) as k:
+            return str(winreg.QueryValueEx(k, "DisplayVersion")[0])
+    except FileNotFoundError:
+        return ""
+
+
+def _almashtir(manba: Path, maqsad: Path) -> None:
+    """Işlab turgan EXE ustiga yozib bölmaydi, lekin nomini özgartirsa böladi: eskisi çetga
+    olinadi (oçiq oynalar işlayveradi), örniga yangisi qöyiladi. Xato bölsa, eskisi joyida qoladi."""
+    for eski in maqsad.parent.glob("*.eski"):
+        try:
+            eski.unlink()
+        except OSError:
+            pass  # hali işlab turibdi
+    yangi = maqsad.with_suffix(".yangi")
+    shutil.copy2(manba, yangi)
+    chetga = maqsad.with_name(f"{maqsad.stem}-{time.time_ns()}.eski")
+    if maqsad.exists():
+        os.replace(maqsad, chetga)
+    try:
+        os.replace(yangi, maqsad)
+    except OSError:
+        if chetga.exists():
+            os.replace(chetga, maqsad)
+        raise
+
+
 def _yangilash() -> None:
     # Explorer menyularni yangilasin (SHCNE_ASSOCCHANGED)
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)
@@ -95,7 +131,7 @@ def _yorliq_qur(maqsad: Path) -> None:
     vaqtincha = YORLIQ.with_name("MdKorgich.lnk")  # ö, ç, ş harfli nomni COM buzadi: keyin qayta nomlanadi
     muhit = dict(os.environ, MD_YORLIQ=str(vaqtincha), MD_MAQSAD=str(maqsad), MD_PAPKA=str(maqsad.parent))
     subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", skript],
+        [str(SYSTEM32 / "WindowsPowerShell" / "v1.0" / "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", skript],
         check=True, capture_output=True, creationflags=0x08000000, env=muhit,
     )
     os.replace(vaqtincha, YORLIQ)
@@ -106,7 +142,7 @@ def ornat() -> None:
     maqsad = PAPKA / EXE
     PAPKA.mkdir(parents=True, exist_ok=True)
     if manba != maqsad.resolve():
-        shutil.copy2(manba, maqsad)
+        _almashtir(manba, maqsad)
     buyruq = f'"{maqsad}" "%1"'
 
     for kengaytma in KENGAYTMALAR:  # 0.2.0 qöşgan alohida kontekst menyu bandi endi kerak emas
@@ -159,6 +195,7 @@ def olib_tashla() -> None:
     _qiymat_ochir(RO_YXAT, "MdKorgich")
     _ochir(ILOVA)
     _ochir(OLIB_TASHLASH)
+    _ochir(SOZLAMA)  # keyin qayta işga tuşirilsa, örnatiş yana taklif qilinadi
     try:
         YORLIQ.unlink()
     except FileNotFoundError:
@@ -168,14 +205,30 @@ def olib_tashla() -> None:
     if PAPKA.exists():
         # Satr bir butun beriladi: röyxat berilsa, tirnoqlar buzilib, cmd papkani öçirmaydi
         subprocess.Popen(
-            f'cmd /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "{PAPKA}"',
+            f'"{SYSTEM32}\\cmd.exe" /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "{PAPKA}"',
             creationflags=0x08000000, close_fds=True, cwd=str(PAPKA.parent),
         )
 
 
-def birinchi_savol() -> None:
-    """Örnatilmagan va savol berilmagan bölsa, bir marta so'raydi."""
+def taklif() -> None:
+    """Örnatilmagan bölsa, bir marta örnatişni, eskisi örnatilgan bölsa, yangilaşni taklif qiladi."""
     if ornatilgan():
+        eski = ornatilgan_versiya()
+        if _raqam(eski) >= _raqam(VERSIYA):
+            return
+        if xabar(
+            f"Kompyuterda MD Körgiçning eski versiyasi örnatilgan ({eski or 'nomaʼlum'}).\n"
+            f"{VERSIYA} versiyasiga yangilansinmi?\n\n"
+            "Yangilanmasa, .md fayllar eski versiyada oçilaveradi. "
+            "Hozir oçiq turgan oynalar yopilgunça eski versiyada işlaydi.",
+            NOM, 0x24,
+        ) == 6:
+            try:
+                ornat()
+            except (OSError, subprocess.SubprocessError) as xato:
+                xabar(f"Yangilab bölmadi: {xato}", tur=0x10)
+            else:
+                xabar(f"{VERSIYA} versiyasiga yangilandi.")
         return
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SOZLAMA) as k:

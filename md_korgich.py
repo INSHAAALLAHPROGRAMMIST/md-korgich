@@ -6,6 +6,7 @@ Fayl özgarsa, oyna özi yangilanadi (sahifadagi joyingiz saqlanadi).
 from __future__ import annotations
 
 import base64
+import codecs
 import html as htmllib
 import json
 import os
@@ -117,11 +118,13 @@ def _inline_local_images(page: str, base: Path) -> str:
         mime = IMAGE_MIME.get(Path(raw).suffix.lower())
         if mime is None:  # rasm emas (.env, .txt, .py ...): öqilmaydi
             return m.group(0)
-        path = Path(raw)
-        if not path.is_absolute():
-            path = base / path
+        # Avval faqat matn bö'yiça tekşiruv: \\server\... yö'liga diskdan murojaat qilinsa,
+        # Windows şu serverga ulanib, foydalanuvçi hisobini yuborişi mumkin.
+        path = Path(os.path.normpath(root / raw))
+        if not path.is_relative_to(root):
+            return m.group(0)
         try:
-            real = path.resolve()  # symlink va «..» ni yeçadi
+            real = path.resolve()  # symlink ni yeçadi
             if not real.is_relative_to(root):  # hujjat papkasidan taşqari: öqilmaydi
                 return m.group(0)
             if real.is_file() and real.stat().st_size <= MAX_INLINE_IMAGE:
@@ -140,12 +143,38 @@ def render(text: str, base: Path) -> str:
 
 def read_text(path: Path) -> str:
     raw = path.read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # masalan, PowerShell 5 dagi «>»
+        return raw.decode("utf-16", errors="replace")
     for enc in ("utf-8-sig", "cp1251", "cp1252"):
         try:
             return raw.decode(enc)
         except UnicodeDecodeError:
             continue
     return raw.decode("utf-8", errors="replace")
+
+
+# --------------------------------------------------------------------------- #
+#  Sozlamalar (sahifada localStorage işlamaydi: uning manzili yöq)
+# --------------------------------------------------------------------------- #
+
+STORAGE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "MdKorgich"
+SETTINGS = {"theme": ("light", "dark"), "toc": ("0", "1")}
+
+
+def load_settings() -> dict[str, str]:
+    try:
+        data = json.loads((STORAGE / "sozlama.json").read_text(encoding="utf-8"))
+        return {k: data[k] for k, ok in SETTINGS.items() if data.get(k) in ok}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def save_setting(key: str, value: str) -> None:
+    data = load_settings() | {key: value}
+    STORAGE.mkdir(parents=True, exist_ok=True)
+    tmp = STORAGE / "sozlama.tmp"
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, STORAGE / "sozlama.json")
 
 
 # --------------------------------------------------------------------------- #
@@ -168,6 +197,8 @@ class Viewer:
                 err = None
             except Exception as exc:  # noqa: BLE001
                 body, err = "", f"{type(exc).__name__}: {exc}"
+            if err and keep_scroll:
+                return  # fayl vaqtinça band: eski mazmun qoladi, watch yana urinadi
             if err:
                 body = f'<div class="err">Faylni öqib bö\'lmadi:<br><code>{htmllib.escape(err)}</code></div>'
             else:
@@ -198,7 +229,8 @@ class Viewer:
                 continue  # fayl vaqtinça yöq (saqlanmoqda)
             if (st.st_mtime, st.st_size) != self._sig:
                 time.sleep(0.15)  # yozilişi tugashini kut
-                self.open(p, keep_scroll=True)
+                if self.path == p:  # şu orada boşqa fayl oçilgan bölişi mumkin
+                    self.open(p, keep_scroll=True)
 
 
 class Api:
@@ -231,9 +263,10 @@ class Api:
         if self._v.path is None:
             return
         raw = unquote(href.split("#")[0].split("?")[0])
-        target = Path(raw)
-        if not target.is_absolute():
-            target = self._v.path.parent / target
+        rel = Path(raw)
+        if rel.drive or rel.root:  # faqat nisbiy yö'l: mutlaq va tarmoq yö'li diskka murojaatsiz rad etiladi
+            return
+        target = Path(os.path.normpath(self._v.path.parent / rel))
         if target.suffix.lower() in MD_EXTS and target.is_file():
             self._v.open(target)
 
@@ -245,6 +278,10 @@ class Api:
             return ""
         base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "vendor"
         return (base / fn).read_text(encoding="utf-8")
+
+    def save_setting(self, key: str, value: str) -> None:
+        if value in SETTINGS.get(key, ()):
+            save_setting(key, value)
 
     def open_external(self, url: str) -> None:
         if re.match(r"^(https?://|mailto:)", url, re.I):
@@ -275,69 +312,69 @@ html{scroll-behavior:smooth;scroll-padding-top:60px}
 body{margin:0;background:var(--bg);color:var(--fg);
   font:16px/1.65 -apple-system,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif}
 ::selection{background:var(--sel)}
-#bar{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:6px;
+#mdk_bar{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:6px;
   padding:0 10px;background:var(--bar);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);z-index:20}
-#bar button{height:30px;min-width:30px;padding:0 10px;border:1px solid transparent;border-radius:6px;
+#mdk_bar button{height:30px;min-width:30px;padding:0 10px;border:1px solid transparent;border-radius:6px;
   background:transparent;color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
-#bar button:hover{background:var(--soft);border-color:var(--border)}
-#bar button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#fname{flex:1;min-width:0;text-align:center;color:var(--muted);font-size:13px;
+#mdk_bar button:hover{background:var(--soft);border-color:var(--border)}
+#mdk_bar button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#mdk_fname{flex:1;min-width:0;text-align:center;color:var(--muted);font-size:13px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
-#fname bdi{direction:ltr}
-#toc{position:fixed;top:44px;bottom:0;left:0;width:var(--toc-w);overflow:auto;padding:14px 10px 30px;
+#mdk_fname bdi{direction:ltr}
+#mdk_toc{position:fixed;top:44px;bottom:0;left:0;width:var(--toc-w);overflow:auto;padding:14px 10px 30px;
   border-right:1px solid var(--border);background:var(--bg);font-size:13.5px;z-index:10}
-#toc.hidden{display:none}
-#toc a{display:block;padding:3px 8px;border-radius:5px;color:var(--muted);text-decoration:none;
+#mdk_toc.hidden{display:none}
+#mdk_toc a{display:block;padding:3px 8px;border-radius:5px;color:var(--muted);text-decoration:none;
   border-left:2px solid transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#toc a:hover{color:var(--fg);background:var(--soft)}
-#toc a.on{color:var(--accent);border-left-color:var(--accent);background:var(--soft)}
-#toc .l2{padding-left:20px}#toc .l3{padding-left:32px}#toc .l4{padding-left:44px}
-#toc .empty{color:var(--muted);padding:6px 8px}
-#wrap{padding:44px 0 0 0;transition:padding .12s}
-body.toc-on #wrap{padding-left:var(--toc-w)}
-#content{max-width:880px;margin:0 auto;padding:28px 32px 90px;word-wrap:break-word}
+#mdk_toc a:hover{color:var(--fg);background:var(--soft)}
+#mdk_toc a.on{color:var(--accent);border-left-color:var(--accent);background:var(--soft)}
+#mdk_toc .l2{padding-left:20px}#mdk_toc .l3{padding-left:32px}#mdk_toc .l4{padding-left:44px}
+#mdk_toc .empty{color:var(--muted);padding:6px 8px}
+#mdk_wrap{padding:44px 0 0 0;transition:padding .12s}
+body.toc-on #mdk_wrap{padding-left:var(--toc-w)}
+#mdk_content{max-width:880px;margin:0 auto;padding:28px 32px 90px;word-wrap:break-word}
 
 /* ---- markdown stili ---- */
-#content>:first-child{margin-top:0}
-#content h1,#content h2,#content h3,#content h4,#content h5,#content h6{margin:1.6em 0 .6em;font-weight:600;line-height:1.25}
-#content h1{font-size:2em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
-#content h2{font-size:1.5em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
-#content h3{font-size:1.25em}#content h4{font-size:1em}
-#content h5{font-size:.875em}#content h6{font-size:.85em;color:var(--muted)}
-#content p,#content ul,#content ol,#content dl,#content table,#content pre,#content blockquote,#content details{margin:0 0 16px}
-#content a{color:var(--accent);text-decoration:none}#content a:hover{text-decoration:underline}
-#content ul,#content ol{padding-left:2em}
-#content li+li{margin-top:.25em}
-#content li>p{margin-top:16px}
-#content .task-list-item{list-style:none}
-#content .task-list-item input{margin:0 .5em 0 -1.4em;vertical-align:middle}
-#content blockquote{padding:0 1em;color:var(--muted);border-left:.25em solid var(--quote)}
-#content hr{height:2px;border:0;background:var(--border);margin:24px 0}
-#content img{max-width:100%;height:auto}
-#content code{font:85% ui-monospace,"Cascadia Code",Consolas,"SFMono-Regular",monospace;
+#mdk_content>:first-child{margin-top:0}
+#mdk_content h1,#mdk_content h2,#mdk_content h3,#mdk_content h4,#mdk_content h5,#mdk_content h6{margin:1.6em 0 .6em;font-weight:600;line-height:1.25}
+#mdk_content h1{font-size:2em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
+#mdk_content h2{font-size:1.5em;padding-bottom:.3em;border-bottom:1px solid var(--border)}
+#mdk_content h3{font-size:1.25em}#mdk_content h4{font-size:1em}
+#mdk_content h5{font-size:.875em}#mdk_content h6{font-size:.85em;color:var(--muted)}
+#mdk_content p,#mdk_content ul,#mdk_content ol,#mdk_content dl,#mdk_content table,#mdk_content pre,#mdk_content blockquote,#mdk_content details{margin:0 0 16px}
+#mdk_content a{color:var(--accent);text-decoration:none}#mdk_content a:hover{text-decoration:underline}
+#mdk_content ul,#mdk_content ol{padding-left:2em}
+#mdk_content li+li{margin-top:.25em}
+#mdk_content li>p{margin-top:16px}
+#mdk_content .task-list-item{list-style:none}
+#mdk_content .task-list-item input{margin:0 .5em 0 -1.4em;vertical-align:middle}
+#mdk_content blockquote{padding:0 1em;color:var(--muted);border-left:.25em solid var(--quote)}
+#mdk_content hr{height:2px;border:0;background:var(--border);margin:24px 0}
+#mdk_content img{max-width:100%;height:auto}
+#mdk_content code{font:85% ui-monospace,"Cascadia Code",Consolas,"SFMono-Regular",monospace;
   background:var(--code-bg);padding:.2em .4em;border-radius:6px}
-#content pre{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
+#mdk_content pre{position:relative;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
   padding:14px 16px;overflow:auto;line-height:1.45}
-#content pre code{background:none;padding:0;font-size:13.5px;white-space:pre}
+#mdk_content pre code{background:none;padding:0;font-size:13.5px;white-space:pre}
 pre.highlight{background:var(--code-bg)!important}
-#content pre .cp{position:absolute;top:6px;right:6px;opacity:0;transition:opacity .12s;
+#mdk_content pre .mdk-nusxa{position:absolute;top:6px;right:6px;opacity:0;transition:opacity .12s;
   height:26px;padding:0 9px;font-size:12px;border:1px solid var(--border);border-radius:6px;
   background:var(--bg);color:var(--muted);cursor:pointer}
-#content pre:hover .cp,#content pre .cp:focus-visible{opacity:1}
-#content pre[data-lang]:not([data-lang=""])::before{content:attr(data-lang);position:absolute;right:70px;top:9px;
+#mdk_content pre:hover .mdk-nusxa,#mdk_content pre .mdk-nusxa:focus-visible{opacity:1}
+#mdk_content pre[data-lang]:not([data-lang=""])::before{content:attr(data-lang);position:absolute;right:70px;top:9px;
   font-size:11px;color:var(--muted);text-transform:lowercase;opacity:.8}
-#content .tw{overflow-x:auto;margin:0 0 16px}
-#content table{border-collapse:collapse;margin:0;display:table;min-width:50%}
-#content th,#content td{border:1px solid var(--border);padding:6px 13px}
-#content th{background:var(--soft);font-weight:600}
-#content tr:nth-child(2n) td{background:color-mix(in srgb,var(--soft) 55%,transparent)}
-#content kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.85em;background:var(--soft)}
-#content details{border:1px solid var(--border);border-radius:8px;padding:8px 14px}
-#content summary{cursor:pointer;font-weight:600}
-#content dt{font-weight:600;margin-top:12px}#content dd{margin:0 0 8px 1.5em}
-#content .footnotes{font-size:.9em;color:var(--muted)}
-#content .footnotes-sep{margin-top:32px}
-#content sup.footnote-ref a,#content .footnote-backref{text-decoration:none}
+#mdk_content .tw{overflow-x:auto;margin:0 0 16px}
+#mdk_content table{border-collapse:collapse;margin:0;display:table;min-width:50%}
+#mdk_content th,#mdk_content td{border:1px solid var(--border);padding:6px 13px}
+#mdk_content th{background:var(--soft);font-weight:600}
+#mdk_content tr:nth-child(2n) td{background:color-mix(in srgb,var(--soft) 55%,transparent)}
+#mdk_content kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.85em;background:var(--soft)}
+#mdk_content details{border:1px solid var(--border);border-radius:8px;padding:8px 14px}
+#mdk_content summary{cursor:pointer;font-weight:600}
+#mdk_content dt{font-weight:600;margin-top:12px}#mdk_content dd{margin:0 0 8px 1.5em}
+#mdk_content .footnotes{font-size:.9em;color:var(--muted)}
+#mdk_content .footnotes-sep{margin-top:32px}
+#mdk_content sup.footnote-ref a,#mdk_content .footnote-backref{text-decoration:none}
 .math.block{display:block;overflow-x:auto;overflow-y:hidden;margin:0 0 16px;text-align:center;padding:4px 0}
 .math.merr{color:#cf222e}
 .mdiagram{margin:0 0 16px;text-align:center;overflow-x:auto}
@@ -345,41 +382,41 @@ pre.highlight{background:var(--code-bg)!important}
 .mdiagram.bad{text-align:left;border:1px solid #cf222e;background:#cf222e18;border-radius:8px;padding:10px 14px}
 .mdiagram .merr-t{color:#cf222e;font-size:13px;margin-bottom:8px}
 .err{border:1px solid #cf222e;background:#cf222e18;border-radius:8px;padding:14px 16px}
-#welcome{text-align:center;margin-top:18vh;color:var(--muted)}
-#welcome h1{border:0;color:var(--fg);font-size:1.8em;margin-bottom:.3em}
-#welcome kbd{margin:0 2px}
-#find{position:fixed;top:52px;right:16px;z-index:30;display:none;align-items:center;gap:4px;padding:6px 8px;
+#mdk_welcome{text-align:center;margin-top:18vh;color:var(--muted)}
+#mdk_welcome h1{border:0;color:var(--fg);font-size:1.8em;margin-bottom:.3em}
+#mdk_welcome kbd{margin:0 2px}
+#mdk_find{position:fixed;top:52px;right:16px;z-index:30;display:none;align-items:center;gap:4px;padding:6px 8px;
   background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px #0003}
-#find.on{display:flex}
-#find input{width:200px;height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;
+#mdk_find.on{display:flex}
+#mdk_find input{width:200px;height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;
   background:var(--soft);color:var(--fg);font:inherit;font-size:14px}
-#find input:focus{outline:2px solid var(--accent);outline-offset:0}
-#find button{height:28px;min-width:28px;padding:0 6px;border:1px solid transparent;border-radius:6px;
+#mdk_find input:focus{outline:2px solid var(--accent);outline-offset:0}
+#mdk_find button{height:28px;min-width:28px;padding:0 6px;border:1px solid transparent;border-radius:6px;
   background:transparent;color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
-#find button:hover{background:var(--soft);border-color:var(--border)}
-#find .cnt{min-width:54px;text-align:center;color:var(--muted);font-size:12.5px}
+#mdk_find button:hover{background:var(--soft);border-color:var(--border)}
+#mdk_find .cnt{min-width:54px;text-align:center;color:var(--muted);font-size:12.5px}
 ::highlight(find-all){background:#ffd33d99;color:inherit}
 ::highlight(find-cur){background:#ff9632;color:#000}
-body.drag #wrap{outline:3px dashed var(--accent);outline-offset:-12px}
+body.drag #mdk_wrap{outline:3px dashed var(--accent);outline-offset:-12px}
 /*PYGMENTS*/
 </style></head>
 <body>
-<div id="bar">
-  <button id="b-toc" title="Mundarija (Ctrl+B)" aria-label="Mundarija">&#9776;</button>
-  <div id="fname"><bdi>Fayl tanlanmagan</bdi></div>
-  <button id="b-open" title="Fayl oçiş (Ctrl+O)">Oç…</button>
-  <button id="b-theme" title="Mavzuni almaştir (Ctrl+D)" aria-label="Mavzu">&#9680;</button>
+<div id="mdk_bar">
+  <button id="mdk_b-toc" title="Mundarija (Ctrl+B)" aria-label="Mundarija">&#9776;</button>
+  <div id="mdk_fname"><bdi>Fayl tanlanmagan</bdi></div>
+  <button id="mdk_b-open" title="Fayl oçiş (Ctrl+O)">Oç…</button>
+  <button id="mdk_b-theme" title="Mavzuni almaştir (Ctrl+D)" aria-label="Mavzu">&#9680;</button>
 </div>
-<div id="find" role="search">
-  <input id="find-q" type="text" placeholder="Qidiruv…" aria-label="Qidiruv" autocomplete="off" spellcheck="false">
-  <span class="cnt" id="find-n"></span>
-  <button id="find-prev" title="Oldingi (Shift+Enter)" aria-label="Oldingi">&#8593;</button>
-  <button id="find-next" title="Keyingi (Enter)" aria-label="Keyingi">&#8595;</button>
-  <button id="find-x" title="Yopiş (Esc)" aria-label="Yopiş">&#10005;</button>
+<div id="mdk_find" role="search">
+  <input id="mdk_find-q" type="text" placeholder="Qidiruv…" aria-label="Qidiruv" autocomplete="off" spellcheck="false">
+  <span class="cnt" id="mdk_find-n"></span>
+  <button id="mdk_find-prev" title="Oldingi (Shift+Enter)" aria-label="Oldingi">&#8593;</button>
+  <button id="mdk_find-next" title="Keyingi (Enter)" aria-label="Keyingi">&#8595;</button>
+  <button id="mdk_find-x" title="Yopiş (Esc)" aria-label="Yopiş">&#10005;</button>
 </div>
-<nav id="toc" class="hidden" aria-label="Mundarija"></nav>
-<div id="wrap"><article id="content">
-  <div id="welcome">
+<nav id="mdk_toc" class="hidden" aria-label="Mundarija"></nav>
+<div id="mdk_wrap"><article id="mdk_content">
+  <div id="mdk_welcome">
     <h1>MD Körgiç</h1>
     <p>Markdown faylni bu yerga taşlang<br>yoki <kbd>Ctrl</kbd>+<kbd>O</kbd> bosib tanlang.</p>
     <p style="font-size:13px"><kbd>Ctrl</kbd>+<kbd>B</kbd> mundarija &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>D</kbd> mavzu &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>F</kbd> qidiruv</p>
@@ -388,10 +425,11 @@ body.drag #wrap{outline:3px dashed var(--accent);outline-offset:-12px}
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-const content = $('#content'), toc = $('#toc');
+const content = $('#mdk_content'), toc = $('#mdk_toc');
 const store = {
-  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
-  set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+  saved: {/*SOZLAMA*/},
+  get(k, d){ return this.saved[k] ?? d; },
+  set(k, v){ this.saved[k] = v; pywebview.api.save_setting(k, v); }
 };
 
 /* ---- mavzu ---- */
@@ -437,7 +475,7 @@ addEventListener('scroll', () => { if (!tick){ tick = true; requestAnimationFram
    Muhim: tozalangan HTML qayta matnga aylantirilmaydi (innerHTML yöq), tugunlar to'g'ridan-to'g'ri köçiriladi.
    DOMParser'da skript öçiq, sahifada yoqiq: <noscript> kabi teglar ikki xil öqiladi (mXSS), şuning uçun ular öçiriladi. */
 const BAD_TAGS = 'script,iframe,object,embed,applet,link,meta,base,form,style,frame,frameset,noscript,noembed,noframes,' +
-  'template,xmp,plaintext,portal,foreignObject';
+  'template,xmp,plaintext,portal,foreignObject,area,map';
 /* SVG teglari registrga sezgir (animateTransform), şuning uçun nom localName bö'yiça tekşiriladi. */
 const HREFISH = /^(xlink:)?href$|^on|^src$|^srcdoc$|^action$|^formaction$|^data$/;
 function sanitize(src){
@@ -456,7 +494,8 @@ function sanitize(src){
     }
     for (const a of [...el.attributes]){
       const n = a.name.toLowerCase(), v = a.value.replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
-      if (n.startsWith('on') || n === 'srcdoc' || n === 'style' && /expression|url\(|@import/.test(v)) el.removeAttribute(a.name);
+      if (n.startsWith('on') || n === 'srcdoc' || n === 'target' || n === 'ping' || n === 'usemap' ||
+          n === 'id' && a.value.startsWith('mdk_') || n === 'style' && /expression|url\(|@import/.test(v)) el.removeAttribute(a.name);
       else if (['href','src','xlink:href','action','formaction','data'].includes(n) && /^(javascript|vbscript):/.test(v)) el.removeAttribute(a.name);
     }
   });
@@ -467,14 +506,14 @@ function sanitize(src){
 function setContent(html, name, fullPath, keepScroll){
   const y = keepScroll ? window.scrollY : 0;
   content.replaceChildren(...sanitize(html));
-  $('#fname').innerHTML = '<bdi></bdi>';
-  $('#fname bdi').textContent = fullPath; $('#fname').title = fullPath;
+  $('#mdk_fname').innerHTML = '<bdi></bdi>';
+  $('#mdk_fname bdi').textContent = fullPath; $('#mdk_fname').title = fullPath;
   content.querySelectorAll('table').forEach(t => {
     const w = document.createElement('div'); w.className = 'tw';
     t.parentNode.insertBefore(w, t); w.appendChild(t);
   });
   content.querySelectorAll('pre:not(.mermaid-src)').forEach(pre => {
-    const b = document.createElement('button'); b.className = 'cp'; b.textContent = 'Nusxa'; b.type = 'button';
+    const b = document.createElement('button'); b.className = 'mdk-nusxa'; b.textContent = 'Nusxa'; b.type = 'button';
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(pre.querySelector('code').innerText); b.textContent = 'Nusxalandi'; }
       catch(e){ b.textContent = 'Xato'; }
@@ -486,8 +525,8 @@ function setContent(html, name, fullPath, keepScroll){
   buildToc();
   window.scrollTo({top: y, behavior: 'instant'});
   markActive();
-  if ($('#find').classList.contains('on')) runFind(true);
-  renderExtras().then(() => { window.scrollTo({top: y, behavior: 'instant'}); markActive(); if ($('#find').classList.contains('on')) runFind(true); });
+  if ($('#mdk_find').classList.contains('on')) runFind(true);
+  renderExtras().then(() => { window.scrollTo({top: y, behavior: 'instant'}); markActive(); if ($('#mdk_find').classList.contains('on')) runFind(true); });
 }
 
 /* ---- formulalar (KaTeX) va sxemalar (Mermaid): kutubxona faqat kerak bö'lganda yuklanadi ---- */
@@ -558,7 +597,7 @@ async function redrawDiagrams(){
 }
 
 /* ---- qidiruv (Ctrl+F) ---- */
-const fq = $('#find-q'), fn = $('#find-n');
+const fq = $('#mdk_find-q'), fn = $('#mdk_find-n');
 let hits = [], hitI = -1;
 const hasHL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
 function clearHL(){ if (hasHL){ CSS.highlights.delete('find-all'); CSS.highlights.delete('find-cur'); } }
@@ -567,7 +606,7 @@ function collectHits(q){
   if (!q) return;
   const needle = q.toLocaleLowerCase();
   const w = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => n.parentElement && n.parentElement.closest('button.cp,script,style')
+    acceptNode: n => n.parentElement && n.parentElement.closest('button.mdk-nusxa,script,style')
       ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   for (let n; (n = w.nextNode());){
     const t = n.nodeValue.toLocaleLowerCase();
@@ -606,23 +645,23 @@ function stepFind(d){
   paintHL(true);
 }
 function openFind(){
-  $('#find').classList.add('on');
+  $('#mdk_find').classList.add('on');
   const sel = String(getSelection()).trim();
   if (sel && sel.length < 100 && !sel.includes('\n')) fq.value = sel;
   fq.focus(); fq.select(); runFind(false);
 }
-function closeFind(){ $('#find').classList.remove('on'); clearHL(); hits = []; hitI = -1; }
+function closeFind(){ $('#mdk_find').classList.remove('on'); clearHL(); hits = []; hitI = -1; }
 fq.addEventListener('input', () => runFind(false));
 fq.addEventListener('keydown', e => {
   if (e.key === 'Enter'){ e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Escape'){ e.preventDefault(); closeFind(); }
 });
-$('#find-next').onclick = () => stepFind(1);
-$('#find-prev').onclick = () => stepFind(-1);
-$('#find-x').onclick = closeFind;
+$('#mdk_find-next').onclick = () => stepFind(1);
+$('#mdk_find-prev').onclick = () => stepFind(-1);
+$('#mdk_find-x').onclick = closeFind;
 
 /* ---- havolalar ---- */
-document.addEventListener('click', e => {
+function onLink(e){
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault();
   const href = a.getAttribute('href'); if (!href) return;
@@ -635,19 +674,22 @@ document.addEventListener('click', e => {
   } else {
     pywebview.api.open_relative(href);
   }
-});
+}
+document.addEventListener('click', onLink);
+/* Örta tugma ham şu yöldan ötadi, aks holda WebView yangi oyna söraydi */
+document.addEventListener('auxclick', e => { if (e.button === 1) onLink(e); });
 
 /* ---- tugmalar va tezkor tugmalar ---- */
-$('#b-open').onclick = () => pywebview.api.open_dialog();
-$('#b-theme').onclick = toggleTheme;
-$('#b-toc').onclick = toggleToc;
+$('#mdk_b-open').onclick = () => pywebview.api.open_dialog();
+$('#mdk_b-theme').onclick = toggleTheme;
+$('#mdk_b-toc').onclick = toggleToc;
 addEventListener('keydown', e => {
   if ((e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') || e.key === 'F3'){
     e.preventDefault();
-    if ($('#find').classList.contains('on') && e.key === 'F3') stepFind(e.shiftKey ? -1 : 1); else openFind();
+    if ($('#mdk_find').classList.contains('on') && e.key === 'F3') stepFind(e.shiftKey ? -1 : 1); else openFind();
     return;
   }
-  if (e.key === 'Escape' && $('#find').classList.contains('on')){ closeFind(); return; }
+  if (e.key === 'Escape' && $('#mdk_find').classList.contains('on')){ closeFind(); return; }
   if (!e.ctrlKey || e.altKey || e.shiftKey) return;
   const k = e.key.toLowerCase();
   if (k === 'o'){ e.preventDefault(); pywebview.api.open_dialog(); }
@@ -674,6 +716,51 @@ def _pygments_css() -> str:
     return light + "\n" + dark
 
 
+def _page() -> str:
+    settings = json.dumps(load_settings())[1:-1]
+    return SHELL.replace("/*PYGMENTS*/", _pygments_css()).replace("/*SOZLAMA*/", settings)
+
+
+# --------------------------------------------------------------------------- #
+#  Oyna himoyasi: dastur sahifasidan boşqa heç narsa yuklanmaydi
+# --------------------------------------------------------------------------- #
+
+def _guard_navigation(renderer: str) -> bool:
+    """pywebview Python köprigini oynaga yuklangan HAR QANDAY sahifaga beradi. Şuning uçun oyna
+    faqat bir marta, dasturning öz HTML'i bilan yuklanadi, keyingi har qanday ötiş bekor qilinadi."""
+    if renderer != "edgechromium":  # eski Internet Explorer dvigatelida himoya işlamaydi
+        import ornatish
+
+        ornatish.xabar("Dastur uçun Microsoft Edge WebView2 kerak: uni Microsoft saytidan örnating.", tur=0x10)
+        return False
+
+    try:  # pywebview bu yerdagi xatoni yutib yuboradi: himoya qöyilmasa, oyna oçilmasin
+        from webview.platforms.edgechromium import EdgeChrome
+    except Exception:  # noqa: BLE001
+        return False
+
+    def on_navigation_start(self, _sender, args) -> None:
+        first = not getattr(self, "mdk_loaded", False)
+        self.mdk_loaded = True
+        if not (first and str(args.Uri).startswith(("data:text/html", "about:blank"))):
+            args.Cancel = True
+
+    def on_new_window_request(self, _sender, args) -> None:
+        args.set_Handled(True)  # taşqi havolalar faqat Api.open_external orqali oçiladi
+
+    EdgeChrome.on_navigation_start = on_navigation_start
+    EdgeChrome.on_new_window_request = on_new_window_request
+    return True
+
+
+def make_window(viewer: Viewer, **kwargs) -> webview.Window:
+    webview.settings["ALLOW_FILE_URLS"] = False
+    window = webview.create_window(APP_NAME, html=_page(), js_api=Api(viewer), **kwargs)
+    window.events.initialized += _guard_navigation
+    viewer.window = window
+    return window
+
+
 # --------------------------------------------------------------------------- #
 #  Boşlaş
 # --------------------------------------------------------------------------- #
@@ -696,19 +783,15 @@ def main() -> None:
     if arg is None and getattr(sys, "frozen", False):
         import ornatish
 
-        ornatish.birinchi_savol()
+        ornatish.taklif()
     viewer = Viewer()
-    page = SHELL.replace("/*PYGMENTS*/", _pygments_css())
-    window = webview.create_window(
-        APP_NAME,
-        html=page,
-        js_api=Api(viewer),
+    window = make_window(
+        viewer,
         width=1100,
         height=820,
         min_size=(520, 380),
         text_select=True,
     )
-    viewer.window = window
 
     def on_ready() -> None:
         window.events.loaded.wait(15)
@@ -731,9 +814,8 @@ def main() -> None:
             viewer.open(arg)
         threading.Thread(target=viewer.watch, daemon=True).start()
 
-    storage = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "MdKorgich"
-    storage.mkdir(parents=True, exist_ok=True)
-    webview.start(on_ready, private_mode=False, storage_path=str(storage))
+    STORAGE.mkdir(parents=True, exist_ok=True)
+    webview.start(on_ready, private_mode=False, storage_path=str(STORAGE))
 
 
 if __name__ == "__main__":
